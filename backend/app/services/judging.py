@@ -3,12 +3,15 @@ import time
 from app.db.crud import get_results, save_judgements
 from app.evaluation.judge import judge_answer
 
-def judge_experiment(experiment_id, judge, on_progress=None, delay_sec=0.5):
-    rows = [
-        row
-        for row in get_results(experiment_id)
-        if not row["error"]
-    ]
+
+def judge_experiment(experiment_id, judge, on_progress=None, delay_sec=3):
+    results = get_results(experiment_id)
+    rows = [row for row in results if not row["error"]]
+
+    print(
+        f"Judge started: {len(rows)} of {len(results)} rows to judge",
+        flush=True,
+    )
 
     saved = []
     failed = 0
@@ -21,7 +24,9 @@ def judge_experiment(experiment_id, judge, on_progress=None, delay_sec=0.5):
             row["answer"],
         )
 
-        failed += verdict is None
+        if verdict is None:
+            failed += 1
+            print(f"Judge error (result {row['id']}): {error}", flush=True)
 
         saved.append(
             {
@@ -32,11 +37,16 @@ def judge_experiment(experiment_id, judge, on_progress=None, delay_sec=0.5):
                 "error": error,
             }
         )
+
         if on_progress:
             on_progress(i, len(rows))
 
-        if delay_sec:
+        if delay_sec and i < len(rows):
             time.sleep(delay_sec)
 
     save_judgements(judge.name, saved)
-    return len(rows) - failed, failed
+
+    succeeded = len(rows) - failed
+    print(f"Judge finished: {succeeded} succeeded, {failed} failed", flush=True)
+
+    return succeeded, failed
